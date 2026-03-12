@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <title>নিখুঁত বাংলা PDF ট্র্যাকার</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&display=swap');
+        body { font-family: 'Hind Siliguri', sans-serif; background: #f0f2f5; padding: 20px; }
+        .container { max-width: 950px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .entry-section { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 20px; }
+        input, select, button { padding: 10px; border-radius: 5px; border: 1px solid #ccc; font-family: 'Hind Siliguri'; }
+        .excel-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .excel-table th, .excel-table td { border: 1px solid #ddd; padding: 10px; text-align: center; }
+        .excel-table th { background: #2075CA; color: white; }
+        .btn-save { background: #28a745; color: white; cursor: pointer; font-weight: bold; }
+        .hidden { display: none; }
+        #pdfArea { padding: 10px; background: white; } /* এই অংশটি PDF এ যাবে */
+        .sig-img { max-width: 120px; height: auto; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 style="text-align: center; color: #2075CA;">দৈনন্দিন কাজের হিসাব (Excel Style)</h2>
+    
+    <div style="margin-bottom: 15px;">
+        <label>তারিখ:</label>
+        <input type="date" id="datePicker" onchange="loadEntries()">
+    </div>
+
+    <div class="entry-section">
+        <select id="mainCat" onchange="toggleFields()">
+            <option value="পড়াশোনা">📖 পড়াশোনা</option>
+            <option value="অন্যান্য">🛠️ অন্যান্য কাজ</option>
+        </select>
+        
+        <div id="studyGroup">
+            <select id="subCat"></select>
+            <input type="text" id="chapter" placeholder="অধ্যায়">
+            <input type="text" id="topic" placeholder="টপিক">
+        </div>
+
+        <input type="text" id="otherTask" class="hidden" placeholder="কাজের নাম">
+        
+        <input type="time" id="startTime">
+        <input type="time" id="endTime">
+        <button class="btn-save" onclick="saveData()">সেভ করুন</button>
+    </div>
+
+    <div id="pdfArea">
+        <h3 id="pdfDateHeader" style="color: #333;">রিপোর্ট তারিখ: </h3>
+        <table class="excel-table">
+            <thead>
+                <tr>
+                    <th>ধরণ</th>
+                    <th>বিষয়/কাজ</th>
+                    <th>অধ্যায়</th>
+                    <th>টপিক</th>
+                    <th>শুরু</th>
+                    <th>শেষ</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+        
+        <div id="sigDisplay" style="margin-top: 30px; text-align: right; display: none;">
+            <div style="display: inline-block; text-align: center;">
+                <img id="pdfSigImg" class="sig-img" src="" alt=""><br>
+                <div style="border-top: 1px solid #000; width: 150px; margin-top: 5px;"></div>
+                <p>ভেরিফাইড সিগনেচার</p>
+            </div>
+        </div>
+    </div>
+    <div style="margin-top: 30px; padding: 15px; background: #fff3cd; border-radius: 8px;">
+        <button onclick="adminToggle()">এডমিন প্যানেল</button>
+        <div id="adminControls" class="hidden">
+            <p>সিগনেচার আপলোড (PNG):</p>
+            <input type="file" id="sigInput" accept="image/*" onchange="uploadSig()">
+            <br><br>
+            <button onclick="downloadPerfectPDF()" style="background: #dc3545; color: white; padding: 12px 20px; border: none; cursor: pointer;">PDF ডাউনলোড করুন (১০০% বাংলা আসবে)</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const subjects = ["বাংলা", "ইংরেজি", "গণিত", "বিজ্ঞান", "ইতিহাস ও সামাজিক বিজ্ঞান", "ডিজিটাল প্রযুক্তি", "জীবন ও জীবিকা", "স্বাস্থ্য সুরক্ষা", "ধর্ম শিক্ষা", "শিল্প ও সংস্কৃতি"];
+    let sigData = localStorage.getItem('user_sig') || "";
+
+    document.getElementById('datePicker').valueAsDate = new Date();
+    toggleFields();
+    loadEntries();
+
+    function toggleFields() {
+        const isStudy = document.getElementById('mainCat').value === "পড়াশোনা";
+        document.getElementById('studyGroup').classList.toggle('hidden', !isStudy);
+        document.getElementById('otherTask').classList.toggle('hidden', isStudy);
+        if(isStudy) {
+            document.getElementById('subCat').innerHTML = subjects.map(s => `<option value="${s}">${s}</option>`).join('');
+        }
+    }
+
+    function formatTime(t) {
+        if(!t) return "";
+        let [h, m] = t.split(':');
+        let ampm = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        return `${h}:${m} ${ampm}`;
+    }
+
+    function saveData() {
+        const date = document.getElementById('datePicker').value;
+        const mode = document.getElementById('mainCat').value;
+        let entry = {
+            id: Date.now(),
+            type: mode,
+            start: formatTime(document.getElementById('startTime').value),
+            end: formatTime(document.getElementById('endTime').value)
+        };
+        if(mode === "পড়াশোনা") {
+            entry.name = document.getElementById('subCat').value;
+            entry.chap = document.getElementById('chapter').value || "-";
+            entry.topic = document.getElementById('topic').value || "-";
+        } else {
+            entry.name = document.getElementById('otherTask').value;
+            entry.chap = "N/A"; entry.topic = "N/A";
+        }
+        let data = JSON.parse(localStorage.getItem('tracker_data') || '{}');
+        if(!data[date]) data[date] = [];
+        data[date].push(entry);
+        localStorage.setItem('tracker_data', JSON.stringify(data));
+        loadEntries();
+        alert("সেভ হয়েছে!");
+    }
+
+    function loadEntries() {
+        const date = document.getElementById('datePicker').value;
+        document.getElementById('pdfDateHeader').innerText = "রিপোর্ট তারিখ: " + date;
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+        let entries = JSON.parse(localStorage.getItem('tracker_data') || '{}')[date] || [];
+        entries.forEach(i => {
+            tbody.innerHTML += `<tr><td>${i.type}</td><td>${i.name}</td><td>${i.chap}</td><td>${i.topic}</td><td>${i.start}</td><td>${i.end}</td></tr>`;
+        });
+        if(sigData) {
+            document.getElementById('pdfSigImg').src = sigData;
+            document.getElementById('sigDisplay').style.display = "block";
+        }
+    }
+
+    function adminToggle() { document.getElementById('adminControls').classList.toggle('hidden'); }
+
+    function uploadSig() {
+        const file = document.getElementById('sigInput').files[0];
+        const reader = new FileReader();
+        reader.onloadend = () => { 
+            sigData = reader.result; 
+            localStorage.setItem('user_sig', sigData); 
+            loadEntries();
+            alert("সিগনেচার আপলোড হয়েছে!");
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // এই ফাংশনটি ম্যাজিকের মতো কাজ করবে
+    async function downloadPerfectPDF() {
+        const date = document.getElementById('datePicker').value;
+        const element = document.getElementById('pdfArea');
+        
+        // html2canvas স্ক্রিনশটের মতো ডাটা নেবে, তাই বাংলা ফন্ট ঠিক থাকবে
+        const canvas = await html2canvas(element, { scale: 2 });
+        const imgData = canvas.toDataURL('image/png');
+        
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const imgProps = pdf.getImageProperties(imgData);
+        const pdfWidth = pdf.internal.pageSize.getWidth();
+        const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+        
+        pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, pdfHeight);
+        pdf.save(`Daily_Report_${date}.pdf`);
+    }
+</script>
+</body>
+</html>
